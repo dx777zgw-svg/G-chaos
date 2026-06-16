@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>G-診断コレクション</title>
+<style>
+body{
+  margin:0;font-family:system-ui,sans-serif;
+  background:linear-gradient(160deg,#5b2cff,#18b6ff,#ffe066);
+  color:#fff;text-align:center;min-height:100vh;
+}
+.screen{display:none;padding:28px 16px;box-sizing:border-box;min-height:100vh}
+.active{display:block}
+h1{font-size:34px;text-shadow:0 3px 8px #0008}
+h2{color:#fff7a8;text-shadow:0 2px 6px #0008}
+input,button{
+  font-size:17px;padding:12px 16px;border-radius:14px;border:none;margin:7px;
+}
+input{width:80%;max-width:320px}
+button{
+  background:linear-gradient(135deg,#fff176,#ff9f43);
+  color:#311500;font-weight:bold;box-shadow:0 4px 12px #0006;cursor:pointer;
+}
+button:disabled{opacity:.45}
+.card{
+  background:#ffffff24;border:1px solid #ffffff66;border-radius:20px;
+  padding:16px;margin:12px auto;max-width:560px;backdrop-filter:blur(8px);
+}
+.result{font-size:20px;line-height:1.7;white-space:pre-line}
+.small{font-size:14px;opacity:.85}
+.locked{border-color:#ffe066}
+.collection-item{
+  text-align:left;background:#00000022;border-radius:14px;padding:12px;margin:8px 0;
+}
+</style>
+</head>
+<body>
+
+<section id="start" class="screen active">
+  <h1>G-診断コレクション</h1>
+  <p>診断して、結果を図鑑に集めよう！</p>
+  <input id="nameInput" placeholder="名前を入力">
+  <br>
+  <button onclick="startApp()">はじめる</button>
+  <p class="small">明るいファンタジーBGM / SE / 図鑑保存つき</p>
+</section>
+
+<section id="menu" class="screen">
+  <h2 id="welcome"></h2>
+  <p id="unlockInfo"></p>
+  <button onclick="showCollection()">G-図鑑を見る</button>
+  <div id="diagnosisList"></div>
+</section>
+
+<section id="result" class="screen">
+  <h2 id="resultTitle"></h2>
+  <div class="card result" id="resultText"></div>
+  <p class="small">この結果はG-図鑑に登録されました</p>
+  <button onclick="backMenu()">診断選択へ</button>
+  <button onclick="showCollection()">G-図鑑を見る</button>
+</section>
+
+<section id="collection" class="screen">
+  <h2>G-図鑑</h2>
+  <p id="collectionRate"></p>
+  <div id="collectionList" class="card"></div>
+  <button onclick="backMenu()">診断選択へ</button>
+  <button onclick="resetCollection()">図鑑リセット</button>
+</section>
+
+<script>
+let userName="";
+let audioCtx;
+let bgmTimer;
+const SAVE_KEY="g_diagnosis_collection_v2";
+
+const diagnoses=[
+{title:"異世界での二つ名と能力",se:"magic",results:[
+"紅蓮の迷子\n能力：方向音痴なのに必ず事件の中心へ着く",
+"月影の契約者\n能力：夜だけ判断力が3倍になる",
+"沈黙の観測者\n能力：何も言わずに真実を当てる",
+"祝福されし巻き込まれ体質\n能力：イベント発生率＋300%",
+"終焉のツッコミ役\n能力：世界のバグに即座に気づく",
+"蒼き昼寝賢者\n能力：寝るほどMPが回復する",
+"名無しの英雄候補\n能力：まだ未覚醒。でも妙に強い",
+"禁書の読破者\n能力：説明書を読むだけで魔法習得",
+"逆境の生存者\n能力：HP1からなぜか倒れない",
+"笑う混沌使い\n能力：場の空気をカオス化する",
+"黄金の寄り道王\n能力：寄り道先でレアアイテム発見",
+"深淵のマイペース\n能力：敵のテンポを狂わせる",
+"運命の再起動者\n能力：失敗後の伸びが異常",
+"異界の編集者\n能力：物語の流れを少し変える",
+"星屑の召喚士\n能力：小さな奇跡を呼ぶ"]},
+
+{title:"伝説武器",se:"weapon",results:[
+"聖剣ポテチブレード\n能力：開封音で敵を怯ませる",
+"魔槍ブラックサンダー\n能力：一撃が甘くて重い",
+"神弓ムーンライト\n能力：夜に命中率が跳ね上がる",
+"大斧メンタルクラッシャー\n能力：敵のやる気を削る",
+"短剣サイレント既読\n能力：気づかれず心に刺さる",
+"杖カオスワンド\n能力：何が起こるか使用者にも不明",
+"拳グーパンオブレジェンド\n能力：理屈を超えて通る",
+"盾ひきこもりウォール\n能力：防御中にHP回復",
+"双剣テンションMAX\n能力：ノるほど手数が増える",
+"鎌ナイトメアサイズ\n能力：敵の黒歴史を刈る",
+"槌ド正論ハンマー\n能力：言い訳を粉砕する",
+"銃ミッドナイトスター\n能力：遠距離から空気を変える",
+"本グリモワールG\n能力：読んだ相手が混乱する",
+"釣竿ドラゴンフィッシャー\n能力：大物だけ釣れる",
+"包丁なしクッキングソード\n能力：安全第一で戦える"]},
+
+{title:"魔王能力",se:"dark",results:[
+"沈黙支配\n相手が勝手に深読みして自滅する",
+"会議長期化\n敵軍の作戦会議を終わらせない",
+"寝落ち結界\n範囲内の者を強制的に眠くする",
+"黒歴史召喚\n敵の過去発言を具現化する",
+"財布封印\n無駄遣い欲を一時的に消す",
+"カオス増幅\n小さな出来事を大事件に育てる",
+"既読圧\n返事を待つ空気で精神攻撃",
+"孤高バリア\n群れの攻撃を無効化",
+"甘やかし堕落\n敵を快適にしすぎて戦意喪失",
+"ツッコミ反射\nボケ攻撃を倍返し",
+"深夜テンション\n夜だけ発想力が暴走",
+"ラスボス風登場\n何もしてないのに威圧感",
+"弱点看破\n相手の言い訳ポイントを見抜く",
+"禁断の二度寝\n時間感覚を歪ませる",
+"運命編集\n微妙に都合のいい展開を呼ぶ"]},
+
+{title:"敵に回したくない理由",se:"hit",results:[
+"黙っている時ほど怖いから",
+"負けても学習して再戦してくるから",
+"味方にするとゆるいのに敵には冷静だから",
+"地味に記憶力がいいから",
+"怒るより先に分析してくるから",
+"一度スイッチが入ると止まらないから",
+"相手の弱点を笑顔で突くから",
+"普段マイペースなのに核心だけ外さないから",
+"仲間を守る時だけ異様に強いから",
+"カオスを味方につけているから",
+"予測不能な行動で場を壊すから",
+"追い詰められてから本気を出すから",
+"静かな執念があるから",
+"敵のテンポを崩すのが上手いから",
+"最終的に物語を持っていくから"]},
+
+{title:"闇属性レベル",se:"dark",results:[
+"闇Lv1：夜更かし見習い","闇Lv2：黒い服が落ち着く者","闇Lv3：通知に心を乱される者",
+"闇Lv4：深夜に考えすぎる者","闇Lv5：静かな反逆者","闇Lv6：孤独耐性持ち",
+"闇Lv7：黒歴史保管者","闇Lv8：感情を隠す達人","闇Lv9：微笑むラスボス候補",
+"闇Lv10：深淵と友達","闇Lv11：光も闇も観測する者","闇Lv12：影の編集者",
+"闇Lv13：禁忌の語り部","闇Lv14：世界の裏側を見る者","闇Lv15：G級カオス魔王"]},
+
+{title:"カオス適性コード",locked:true,se:"rare",results:[
+"G-001：静寂型カオス\n普段は静か。だが一言で場を変える。",
+"G-002：爆笑型カオス\n笑いながら世界のルールを壊す。",
+"G-003：観測型カオス\n見ているだけで物語が動き出す。",
+"G-004：巻込型カオス\nなぜか毎回中心人物になる。",
+"G-005：創造型カオス\n存在しない遊びを作ってしまう。",
+"G-006：魔王型カオス\n圧がある。でも妙に愛される。",
+"G-007：迷子型カオス\n迷った先で伝説を拾う。",
+"G-008：覚醒型カオス\n追い込まれると急に強い。",
+"G-009：深夜型カオス\n夜になると発想が危険域へ。",
+"G-010：余白型カオス\n語らない部分が一番強い。",
+"G-011：診断職人型カオス\n名前を入れるだけで世界を作る。",
+"G-012：伝説未満型カオス\nまだ途中。でも伸びしろが異常。",
+"G-013：禁忌型カオス\n触れてはいけない面白さがある。",
+"G-014：支配型カオス\n場の空気を自然に握る。",
+"G-015：G-SPEC原初コード\nカオスを作品に変える者。"]}
+];
+
+function loadData(){
+  return JSON.parse(localStorage.getItem(SAVE_KEY)||"{}");
+}
+function saveData(data){
+  localStorage.setItem(SAVE_KEY,JSON.stringify(data));
+}
+function totalUnlocked(){
+  const data=loadData();
+  let n=0;
+  Object.values(data).forEach(arr=>n+=arr.length);
+  return n;
+}
+function normalUnlockedKinds(){
+  const data=loadData();
+  let count=0;
+  for(let i=0;i<5;i++){
+    if(data[i] && data[i].length>0) count++;
+  }
+  return count;
+}
+function isLimitedOpen(){
+  return normalUnlockedKinds()>=5;
+}
+
+function startApp(){
+  userName=document.getElementById("nameInput").value.trim()||"名無し";
+  document.getElementById("welcome").textContent=userName+"さんのG-診断";
+  startBGM();
+  playSE("rare");
+  show("menu");
+  renderMenu();
+}
+
+function renderMenu(){
+  const list=document.getElementById("diagnosisList");
+  list.innerHTML="";
+  const data=loadData();
+  document.getElementById("unlockInfo").textContent=
+    isLimitedOpen() ? "限定診断：解放済み！" : `限定診断解放まで：通常診断 ${normalUnlockedKinds()}/5 種`;
+
+  diagnoses.forEach((d,i)=>{
+    const locked=d.locked && !isLimitedOpen();
+    const got=(data[i]||[]).length;
+    const div=document.createElement("div");
+    div.className="card "+(locked?"locked":"");
+    div.innerHTML=`
+      <h3>${d.locked?"🔐 ":""}${d.title}</h3>
+      <p>図鑑：${got}/${d.results.length}</p>
+      <button ${locked?"disabled":""} onclick="runDiagnosis(${i})">
+        ${locked?"未解放":"診断する"}
+      </button>
+    `;
+    list.appendChild(div);
+  });
+}
+
+function runDiagnosis(index){
+  const d=diagnoses[index];
+  playSE(d.se);
+  const resultIndex=Math.floor(Math.random()*d.results.length);
+  const result=d.results[resultIndex];
+
+  const data=loadData();
+  if(!data[index]) data[index]=[];
+  if(!data[index].includes(resultIndex)) data[index].push(resultIndex);
+  saveData(data);
+
+  document.getElementById("resultTitle").textContent=d.title;
+  document.getElementById("resultText").textContent=
+`${userName}さんの結果
+
+${result}`;
+
+  show("result");
+}
+
+function showCollection(){
+  playSE("magic");
+  const data=loadData();
+  let unlocked=0,total=0;
+  let html="";
+
+  diagnoses.forEach((d,i)=>{
+    html+=`<h3>${d.title}</h3>`;
+    d.results.forEach((r,idx)=>{
+      total++;
+      const open=data[i] && data[i].includes(idx);
+      if(open) unlocked++;
+      html+=`<div class="collection-item">${open ? r : "？？？ 未解放"}</div>`;
+    });
+  });
+
+  document.getElementById("collectionRate").textContent=`解放率：${unlocked}/${total}`;
+  document.getElementById("collectionList").innerHTML=html;
+  show("collection");
+}
+
+function resetCollection(){
+  if(confirm("図鑑をリセットしますか？")){
+    localStorage.removeItem(SAVE_KEY);
+    playSE("dark");
+    showCollection();
+  }
+}
+
+function backMenu(){
+  playSE("hit");
+  show("menu");
+  renderMenu();
+}
+
+function show(id){
+  document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+/* 明るいファンタジーBGM */
+function startBGM(){
+  if(audioCtx) return;
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+
+  const melody=[523.25,659.25,783.99,1046.5,783.99,659.25,587.33,698.46];
+  let step=0;
+
+  bgmTimer=setInterval(()=>{
+    playTone(melody[step%melody.length],0.16,0.035,"triangle");
+    if(step%2===0) playTone(melody[step%melody.length]/2,0.22,0.018,"sine");
+    step++;
+  },260);
+}
+
+function playSE(type){
+  if(!audioCtx) return;
+  if(type==="weapon"){
+    playTone(880,0.08,0.08,"square");
+    setTimeout(()=>playTone(1320,0.08,0.06,"square"),70);
+  }else if(type==="dark"){
+    playTone(180,0.18,0.08,"sawtooth");
+    setTimeout(()=>playTone(120,0.2,0.05,"sawtooth"),100);
+  }else if(type==="rare"){
+    [523,659,784,1046].forEach((n,i)=>setTimeout(()=>playTone(n,0.12,0.07,"triangle"),i*90));
+  }else if(type==="magic"){
+    [784,987,1174].forEach((n,i)=>setTimeout(()=>playTone(n,0.1,0.05,"sine"),i*70));
+  }else{
+    playTone(600,0.08,0.06,"square");
+  }
+}
+
+function playTone(freq,dur,vol,type){
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  osc.type=type;
+  osc.frequency.value=freq;
+  gain.gain.setValueAtTime(vol,audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+dur);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime+dur);
+}
+</script>
+</body>
+</html>
